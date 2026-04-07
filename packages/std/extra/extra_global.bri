@@ -1,7 +1,6 @@
-import { type Recipe, type Directory, recipe } from "/core/recipes";
+import { type Recipe, type Directory, createRecipe } from "/core/recipes";
 import { source } from "/core/source.bri";
 import type { GitRefOptions } from "/core/global.bri";
-import type { GitCheckoutOptions } from "git";
 
 /**
  * Options for the `Brioche.gitCheckout` function.
@@ -71,39 +70,18 @@ declare global {
     );
   }
 
-  return recipe(async () => {
-    // Import `git` dynamically to avoid issues with execution order. Note this
-    // only works because we have a top-level `import type ... from "git"`,
-    // which means git is already found as a dependency. See:
-    // https://github.com/brioche-dev/brioche/issues/242
-    const { gitCheckout } = await import("git");
-
-    const result = await (
-      globalThis as any
-    ).Deno.core.ops.op_brioche_get_static(sourceFrame.fileName, {
-      type: "git_ref",
-      repository: init.repository,
-      ref: init.ref,
-    });
-    if (
-      typeof result !== "object" ||
-      result === null ||
-      typeof result.repository !== "string" ||
-      typeof result.commit !== "string"
-    ) {
-      throw new Error("failed to parse git ref result");
-    }
-
-    const tag = init.options?.tag;
-    const resolvedOptions: GitCheckoutOptions = {
-      ...init.options,
-      tag: tag === true ? init.ref : typeof tag === "string" ? tag : undefined,
-    };
-
-    return gitCheckout({
-      repository: result.repository,
-      commit: result.commit,
-      options: resolvedOptions,
-    });
+  return createRecipe(["directory"], {
+    sourceDepth: 1,
+    briocheSerialize: async () => {
+      return await (globalThis as any).Deno.core.ops.op_brioche_get_static(
+        sourceFrame.fileName,
+        {
+          type: "git_checkout",
+          repository: init.repository,
+          ref: init.ref,
+          options: init.options,
+        },
+      );
+    },
   });
 };
